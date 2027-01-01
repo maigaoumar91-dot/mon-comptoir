@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Codes clients</title><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Codes clients">
+<link rel="manifest" href="manifest-codes.json"><link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f3fb,#14132a);--card:light-dark(#fff,#211f40);--ink:light-dark(#1b1938,#f1effc);--mut:light-dark(#5f5c7d,#b2aed3);--line:light-dark(#dedaee,#39365f);--main:light-dark(#3a3a9f,#4f4fc0);--link:light-dark(#3a3a9f,#b5b5ff);--soft:light-dark(#e7e5fa,#323066);--warn:light-dark(#b23a1e,#ff9d80)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:#1b1938;color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;font-size:20px;font-weight:700}main{max-width:640px;margin:auto;padding:12px 16px calc(40px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}input,select,textarea{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);font-size:17px}
+label{display:block;font-weight:600;margin:14px 0 6px}button{width:100%;min-height:48px;border:0;border-radius:14px;padding:12px;margin:12px 0 0;background:var(--main);color:#fff;font-weight:700;cursor:pointer}button.s{background:var(--soft);color:var(--link)}
+.card{background:var(--card);border-radius:16px;padding:14px;margin:10px 0}.card p{margin:2px 0}.mut{color:var(--mut);font-size:14px}.w{color:var(--warn);font-weight:600}h2{font-size:20px;margin:26px 0 8px}.row{display:flex;gap:8px}[hidden]{display:none!important}:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+#m{min-height:22px;margin-top:10px}
+</style></head><body>
+<header>Codes clients</header><main>
+<section id="lock"><h2>Colle ta clé de vendeur</h2><p class="mut">Elle est dans le fichier que tu as reçu. Elle reste dans ce téléphone. Ne la donne à personne : elle permet de créer des codes.</p><label for="key">Clé</label><textarea id="key" rows="4" autocomplete="off"></textarea><button id="bkey">Enregistrer la clé</button></section>
+<section id="app" hidden>
+<h2>Nouveau code</h2>
+<label for="name">Client ou commerce</label><input id="name" autocomplete="off">
+<label for="dev">Numéro de son téléphone (6 caractères)</label><input id="dev" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="Réglages, Mon accès">
+<label for="dur">Durée</label><select id="dur"><option value="1">1 mois</option><option value="3">3 mois</option><option value="6">6 mois</option><option value="12">12 mois</option><option value="0">Sans limite</option></select>
+<label for="amt">Montant reçu (FCFA)</label><input id="amt" inputmode="numeric" autocomplete="off">
+<button id="make">Créer le code</button>
+<div id="out" class="card" hidden><p id="ot"></p><label for="oc">Message à envoyer</label><textarea id="oc" rows="6" readonly></textarea><button id="copy">Copier le message</button></div>
+<h2>Mes clients</h2><p class="mut" id="sum"></p><div id="list"></div>
+<h2>Sauvegarde</h2><p class="mut">La liste est seulement dans ce téléphone. La clé n'est pas dans la sauvegarde.</p><div class="row"><button class="s" id="bk">Copier la liste</button><button class="s" id="rs">Reprendre une liste</button></div><div id="rbox" hidden><label for="rt">Colle la liste copiée</label><textarea id="rt" rows="4"></textarea><button id="rok">Reprendre</button></div>
+</section><p id="m" class="w" role="status"></p></main>
+<script>
+{
+const $=i=>document.getElementById(i),K='moncomptoir.vendeur',PUB='042b84f474654cd5f1956dd1847c987199f71d6f7d3a83d03b3f230a4310e3e4d1fcac7c05c392c9cd24cb9ad05f6ce883a48f7dd492ad3bc608933752cbe8bdcd';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(),un=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
+const code=d=>String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0'),par=s=>new Date(2000+ +s.slice(0,2),s.slice(2,4)-1,+s.slice(4,6)),fr=s=>s==='999999'?'sans limite':par(s).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+const AL={name:'ECDSA',namedCurve:'P-256'},SG={name:'ECDSA',hash:'SHA-256'};
+let D={key:'',list:[]};try{D=JSON.parse(localStorage.getItem(K))||D}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(D));return true}catch(e){say("Attention : ce téléphone n'a pas pu enregistrer.");return false}},say=t=>$('m').textContent=t;
+const sign=async t=>hex(await crypto.subtle.sign(SG,await crypto.subtle.importKey('pkcs8',un(D.key),AL,false,['sign']),new TextEncoder().encode(t)));
+const plus=(d,n)=>{const r=new Date(d.getFullYear(),d.getMonth()+n,1);r.setDate(Math.min(d.getDate(),new Date(r.getFullYear(),r.getMonth()+1,0).getDate()));return r};
+function draw(){$('lock').hidden=!!D.key;$('app').hidden=!D.key;const now=code(new Date()),mo=now.slice(0,4);let m=0,t=0;D.list.forEach(c=>c.pay.forEach(p=>{t+=p.a;if(p.d.startsWith(mo))m+=p.a}));
+ $('sum').textContent=`${D.list.length} client${D.list.length>1?'s':''}. Reçu ce mois : ${m.toLocaleString('fr-FR')} FCFA. En tout : ${t.toLocaleString('fr-FR')} FCFA.`;
+ $('list').innerHTML=[...D.list].sort((a,b)=>a.exp<b.exp?-1:1).map(c=>{const soon=c.exp!=='999999'&&(par(c.exp)-new Date())/864e5<7;return`<div class="card"><strong>${esc(c.name)}</strong><p class="mut">Téléphone ${esc(c.dev)}</p><p class="${soon?'w':''}">${c.exp<now?'Terminé le':c.exp==='999999'?'Accès':"Jusqu'au"} ${fr(c.exp)}</p><div class="row"><button class="s" data-r="${esc(c.dev)}">Renouveler</button><button class="s" data-s="${esc(c.dev)}">Revoir le code</button></div></div>`}).join('')||'<p class="mut">Aucun client pour le moment.</p>'}
+const show=c=>{$('out').hidden=false;$('ot').textContent=`${c.name} : ${c.exp==='999999'?'accès sans limite':"jusqu'au "+fr(c.exp)}`;$('oc').value=`Ton code Mon Comptoir (${c.exp==='999999'?'sans limite':"jusqu'au "+fr(c.exp)}). Copie tout ce message, puis dans l'application : Réglages, Mon accès, colle et valide.\n\n${c.code}`;$('out').scrollIntoView({block:'center'})};
+const copy=(t,ok)=>navigator.clipboard.writeText(t).then(()=>say(ok),()=>say('La copie a échoué. Sélectionne le texte à la main.'));
+$('bkey').onclick=async()=>{const k=($('key').value.match(/[0-9a-fA-F]{200,}/)||[''])[0],old=D.key;try{D.key=k;const s=await sign('test'),p=await crypto.subtle.importKey('raw',un(PUB),AL,false,['verify']);if(!await crypto.subtle.verify(SG,p,un(s),new TextEncoder().encode('test')))throw 0;$('key').value='';if(save())say('Clé enregistrée.');draw()}catch(e){D.key=old;say("Cette clé n'est pas la bonne. Copie-la en entier.")}};
+$('make').onclick=async()=>{const name=$('name').value.trim(),dev=$('dev').value.replace(/\s/g,'').toUpperCase(),n=+$('dur').value,a=Number($('amt').value.replace(/\D/g,''));
+ if(!name)return say('Écris le nom du client.');if(!/^[A-Z0-9]{6}$/.test(dev))return say('Le numéro du téléphone a 6 caractères.');
+ let c=D.list.find(x=>x.dev===dev);const t=new Date();t.setHours(0,0,0,0);const from=c&&c.exp!=='999999'&&par(c.exp)>t?par(c.exp):t,exp=!n||c?.exp==='999999'?'999999':code(plus(from,n)),base=`MC-${dev}-${exp}-${code(t)}`;
+ const full=base+'-'+await sign(base);if(!c){c={dev,pay:[]};D.list.push(c)}Object.assign(c,{name,exp,code:full});c.pay.push({d:code(t),a});if(save())say('Code créé.');draw();show(c);['name','dev','amt'].forEach(i=>$(i).value='')};
+$('copy').onclick=()=>copy($('oc').value,'Message copié. Colle-le dans WhatsApp.');
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=D.list.find(x=>x.dev===(b.dataset.r||b.dataset.s));if(b.dataset.s)return show(c);$('name').value=c.name;$('dev').value=c.dev;$('name').scrollIntoView({block:'center'});say('')};
+$('bk').onclick=()=>copy(JSON.stringify({codes:1,list:D.list}),'Liste copiée. Garde-la dans une note.');$('rs').onclick=()=>$('rbox').hidden=false;
+$('rok').onclick=()=>{try{const d=JSON.parse($('rt').value);if(d.codes!==1||!Array.isArray(d.list)||!d.list.every(c=>c.dev&&c.name&&/^\d{6}$/.test(c.exp)&&Array.isArray(c.pay)))throw 0;const have=new Set(D.list.map(c=>c.dev));D.list.push(...d.list.filter(c=>!have.has(c.dev)).map(c=>({...c,pay:c.pay.map(p=>({d:String(p.d),a:+p.a||0}))})));$('rt').value='';$('rbox').hidden=true;if(save())say('Liste reprise.');draw()}catch(e){say("Ce texte n'est pas une liste de clients.")}};
+draw();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script></body></html>

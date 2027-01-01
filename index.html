@@ -130,7 +130,30 @@ function draw(){const s=sh(),mm=s.type==='mm';if(mm&&(tab==='stock'||tab==='cred
   $('shop').innerHTML=`${esc(s.name)} ▾<small>${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small>`;
   const st=stocks(),low=!mm&&live().some(i=>isLow(i,st));
   $('nav').innerHTML=Object.entries({vendre:mm?'Opérations':'Vendre',depense:'Dépense',...(mm?{}:{stock:'Stock',credits:'Crédits'}),bilan:'Bilan'}).map(([k,n])=>`<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>${n}${k==='stock'&&low?'<i></i>':''}</button>`).join('');
-  $('main').innerHTML=(s.demo?`<div class="demo"><span>Données d'exemple, pour essayer.</span><button data-a="newshop">Créer mon commerce</button></div>`:'')+V[tab]();list()}
+  $('main').innerHTML=(s.demo?`<div class="demo"><span>Données d'exemple, pour essayer.</span><button data-a="newshop">Créer mon commerce</button></div>`:acces().left<=5?`<div class="demo"><span>${acces().t}</span><button data-a="acces">Entrer un code</button></div>`:'')+V[tab]();list()}
+
+// ---- Accès : 14 jours d'essai, puis un code signé, lié à ce téléphone. Tout se vérifie sans réseau.
+const AK='moncomptoir.acces',TRIAL=14,PUB='042b84f474654cd5f1956dd1847c987199f71d6f7d3a83d03b3f230a4310e3e4d1fcac7c05c392c9cd24cb9ad05f6ce883a48f7dd492ad3bc608933752cbe8bdcd';
+const unhex=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
+let AC;try{AC=JSON.parse(localStorage.getItem(AK))}catch(e){}
+if(!AC?.dev){const L='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';AC={dev:[...crypto.getRandomValues(new Uint8Array(6))].map(x=>L[x%32]).join(''),first:0,seen:0,exp:'',iat:''}}
+const saveAC=()=>{try{localStorage.setItem(AK,JSON.stringify(AC))}catch(e){}};
+const ymd=x=>new Date(2000+ +x.slice(0,2),x.slice(2,4)-1,+x.slice(4,6)).getTime();
+if(!AC.first&&S.shops.some(s=>!s.demo))AC.first=Date.now();
+saveAC();
+function acces(){const n=Math.max(Date.now(),AC.seen||0);if(n-(AC.seen||0)>36e5){AC.seen=n;saveAC()}
+  if(AC.exp==='999999')return{ok:true,left:1e9,t:'Accès sans limite de durée.'};
+  const end=Math.max(AC.exp?addD(ymd(AC.exp),1):0,AC.first?addD(day(AC.first),TRIAL):Infinity),left=Math.ceil((end-n)/864e5);
+  if(end===Infinity)return{ok:true,left:1e9,t:`Essai gratuit : ${TRIAL} jours à partir de la création de ton commerce.`};
+  const d=new Date(end-1).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+  return left>0?{ok:true,left,t:`${AC.exp?'Abonnement':'Essai gratuit'} jusqu'au ${d} inclus.`}:{ok:false,left:0,t:`${AC.exp?'Abonnement terminé':'Essai terminé'} depuis le ${d}.`}}
+async function useCode(x){const m=String(x).replace(/\s/g,'').toUpperCase().match(/MC-([A-Z0-9]{6})-(\d{6})-(\d{6})-([0-9A-F]{128})/);
+  if(!m)return'Ce code est incomplet. Copie tout le message reçu.';if(m[1]!==AC.dev)return'Ce code est fait pour un autre téléphone.';
+  let ok=false;try{const k=await crypto.subtle.importKey('raw',unhex(PUB),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,unhex(m[4]),new TextEncoder().encode(`MC-${m[1]}-${m[2]}-${m[3]}`))}catch(e){return'Ce téléphone ne peut pas vérifier le code. Mets le navigateur à jour.'}
+  if(!ok)return"Ce code n'est pas valable.";if(AC.iat&&m[3]<AC.iat)return'Un code plus récent est déjà enregistré.';
+  if(m[2]!=='999999'&&addD(ymd(m[2]),1)<=Date.now())return'Ce code est déjà terminé. Demande un nouveau code.';
+  if(m[3]>(AC.iat||''))AC.seen=Date.now();AC.exp=m[2];AC.iat=m[3];saveAC();return''}
+const PAY=new Set(['sale','exp','mm','item','buy','count','cedit','pay','debt','edit','newshop']);
 
 // ---- Feuilles de saisie. F = formulaire ouvert
 function open_(f){F=f;$('toast').classList.remove('on');sheet();$('veil').classList.add('on');$('sheet').scrollTop=0;document.body.style.overflow='hidden'}
@@ -144,6 +167,7 @@ const opLine=(o,ed=true)=>{const i=item(o.it),q=o.q!=null&&i?`${fm(o.n??o.q)} ${
   return`<button class="line" ${ed?`data-a="edit" data-v="${o.id}"`:''}><span><strong>${T[0]}</strong><small>${dt(o.t)}, ${hm(o.t)}${T[1]?' · '+T[1]:''}${o.k==='sale'&&o.note?' · '+esc(o.note):''}</small></span><b class="${o.cl&&o.k!=='pay'?'w':''}">${T[2]}</b></button>`};
 const move=(o)=>{const i=item(o.it),p=o.q*SG[o.k];return opLine(o).replace(/<b class="[^"]*">.*<\/b>/,`<b class="${p<0?'w':''}">${p<0?'− ':'+ '}${fm(Math.abs(p))} ${esc(pl(i?.u||'',p))}</b>`)};
 const SH={
+ acces:()=>{const a=acces();return['Mon accès',`<div class="hero ${a.ok?'':'o'}">${a.ok?'Ouvert':'Bloqué'}<strong style="font-size:21px">${a.t}</strong></div>${a.ok?'':`<p>Tu ne peux plus ajouter ni corriger d'opérations. Tes chiffres sont toujours là : tu peux les lire, les sauvegarder et les exporter.</p>`}<label>Numéro de ce téléphone</label><p class="mut">Envoie-le à ton vendeur pour recevoir ton code.</p><div class="card" style="text-align:center;font-size:28px;font-weight:700;letter-spacing:3px">${AC.dev}</div><button class="btn s" data-a="copydev">Copier le numéro</button><label for="f_code">Code reçu</label><textarea id="f_code" data-f="code" rows="4" placeholder="Colle ici tout le message reçu">${esc(F.code)}</textarea><div id="msg" role="alert"></div><button class="btn" data-a="usecode">Valider le code</button>`]},
  sale:()=>{const i=item(F.it),st=stocks()[i.id]||0,u=F.pk?i.pack.n:i.u;return[i.n,`<span class="mut">Reste ${fm(st)} ${esc(pl(i.u,st))}</span>${i.pack?chips('pk',[[false,`Par ${i.u}`],[true,`Par ${i.pack.n} de ${fm(i.pack.q)}`]]):''}${qty('n',`Combien de ${esc(pl(u,2))} ?`)}${F.mode==='broken'?'':fld('pu',`Prix pour 1 ${esc(u)} <small>(tu peux le changer)</small>`,{n:1})}${chips('mode',[['paid','Payé tout de suite'],['credit','À crédit'],['broken','Cassé ou abîmé']])}${F.mode==='credit'?`<label>Qui prend à crédit ?</label>${chips('cl',[...sh().clients.map(c=>[c.id,c.n]),['new','+ Nouveau client']])}${F.cl==='new'?fld('cn','Nom du client'):''}${fld('note','Pour quoi ? <small>(pas obligatoire)</small>',{p:'Ex. : chantier, baptême'})}`:''}${date()}<div class="tot"><span>${F.mode==='broken'?'Perte':'Total'}</span><b id="tot"></b></div>${ok(F.mode==='broken'?'Enregistrer la perte':'Enregistrer la vente')}`]},
  exp:()=>[F.k==='home'?'Argent pour la maison':'Dépense',(F.k==='exp'?chips('cat',CATS.map(c=>[c,c])):'')+fld('amt','Montant en FCFA',{n:1})+fld('note','Détail <small>(pas obligatoire)</small>')+date()+ok()],
  mm:()=>[F.net,chips('dir',[['dep','Dépôt'],['ret','Retrait']])+fld('amt',"Montant de l'opération",{n:1})+fld('com','Ta commission',{n:1})+date()+ok()],
@@ -157,7 +181,7 @@ const SH={
  count:()=>{const st=stocks();return['Compter mon stock',`<p class="mut">Écris ce que tu as vraiment compté. Laisse vide ce que tu n'as pas compté.</p>${live().map(i=>`<label for="f_c${i.id}">${esc(i.n)} <small>l'appli dit ${fm(st[i.id]||0)} ${esc(pl(i.u,st[i.id]||0))}</small></label><input id="f_c${i.id}" data-f="c${i.id}" inputmode="decimal" value="${esc(F['c'+i.id])}">`).join('')}`+ok('Corriger mon stock')]},
  shops:()=>['Mes commerces',S.shops.map(s=>`<button class="btn ${s.id===S.cur?'':'s'}" data-a="goshop" data-v="${s.id}">${esc(s.name)}</button>`).join('')+`<button class="btn s" data-a="newshop">+ Nouveau commerce</button>`],
  shop:()=>[F.id?'Mon commerce':'Nouveau commerce',fld('n','Nom du commerce',{p:'Ex. : Pharmacie, Restaurant'})+`<label>Type</label>`+chips('type',Object.entries(TYPES))+(!F.id&&sh().demo?'<p class="mut">L\'exemple sera effacé.</p>':'')+ok()],
- settings:()=>['Réglages',`<button class="btn s" data-a="shop">Nom et type du commerce</button><h2>Sauvegarde</h2><p class="mut">Tes chiffres restent dans ce téléphone seulement. Si tu le perds ou si tu effaces les données du navigateur, ils partent avec. Fais une sauvegarde chaque semaine.<br>Dernière sauvegarde : ${S.bk?dt(S.bk):'jamais'}.</p><button class="btn" data-a="backup">${inClaude()?'Copier ma sauvegarde':'Sauvegarder mes données'}</button><button class="btn s" data-a="restore">Reprendre une sauvegarde</button><h2>Excel</h2><button class="btn s" data-a="csv">${inClaude()?'Copier les opérations pour Excel':'Exporter les opérations pour Excel'}</button>`]
+ settings:()=>['Réglages',`<button class="btn s" data-a="acces">Mon accès<small style="display:block;font-weight:400">${acces().t}</small></button><button class="btn s" data-a="shop">Nom et type du commerce</button><h2>Sauvegarde</h2><p class="mut">Tes chiffres restent dans ce téléphone seulement. Si tu le perds ou si tu effaces les données du navigateur, ils partent avec. Fais une sauvegarde chaque semaine.<br>Dernière sauvegarde : ${S.bk?dt(S.bk):'jamais'}.</p><button class="btn" data-a="backup">${inClaude()?'Copier ma sauvegarde':'Sauvegarder mes données'}</button><button class="btn s" data-a="restore">Reprendre une sauvegarde</button><h2>Excel</h2><button class="btn s" data-a="csv">${inClaude()?'Copier les opérations pour Excel':'Exporter les opérations pour Excel'}</button>`]
 };
 function sheet(){const[t,h]=SH[F.s]();$('sheet').innerHTML=`<div class="top"><span>${esc(t)}</span><button data-a="close" aria-label="Fermer">✕</button></div>${h}`;tot()}
 function tot(){const e=$('tot');if(!e)return;const i=item(F.it),n=num(F.n),q=n*(F.pk?i.pack.q:1);
@@ -180,7 +204,7 @@ const OK={
  pay(){if(num(F.amt)<=0)return err('Écris le montant.');const t=when();act(F.k==='debt'?'Dette ajoutée':'Remboursement enregistré',()=>put({t,k:F.k,cl:F.cl,amt:num(F.amt),note:''}))},
  count(){const st=stocks(),ch=live().filter(i=>String(F['c'+i.id]??'').trim()!==''&&Math.abs(num(F['c'+i.id])-(st[i.id]||0))>1e-6);if(!ch.length){close();return toast('Rien à corriger, le compte est bon.')}
   act(`${ch.length} article${ch.length>1?'s':''} corrigé${ch.length>1?'s':''}`,()=>ch.forEach(i=>sh().ops.push({id:uid(),t:Date.now(),k:'count',it:i.id,q:Math.round((num(F['c'+i.id])-(st[i.id]||0))*1000)/1000,cost:i.cost})))},
- shop(){if(!F.n?.trim())return err('Écris le nom.');act('Commerce enregistré',()=>{if(F.id)Object.assign(sh(),{name:F.n.trim(),type:F.type});else{S.shops=S.shops.filter(s=>!s.demo);const s={id:uid(),name:F.n.trim(),type:F.type,items:[],clients:[],ops:[]};S.shops.push(s);S.cur=s.id;tab='vendre'}});navigator.storage?.persist?.().catch(()=>{})}
+ shop(){if(!F.n?.trim())return err('Écris le nom.');act('Commerce enregistré',()=>{if(F.id)Object.assign(sh(),{name:F.n.trim(),type:F.type});else{S.shops=S.shops.filter(s=>!s.demo);const s={id:uid(),name:F.n.trim(),type:F.type,items:[],clients:[],ops:[]};S.shops.push(s);S.cur=s.id;tab='vendre';if(!AC.first){AC.first=Date.now();saveAC()}}});navigator.storage?.persist?.().catch(()=>{})}
 };
 // Annule l'effet d'un rachat sur le prix d'achat moyen, seulement si c'est le dernier rachat
 function undoBuy(o){const l=sh().ops.filter(x=>x.k==='buy'&&x.it===o.it);if(l.at(-1)?.id===o.id&&o.was!=null)item(o.it).cost=o.was}
@@ -197,6 +221,9 @@ function csv(){const N={sale:'Vente',broken:'Perte',buy:'Achat de stock',init:'S
   return'\ufeff'+[['Date','Heure','Opération','Article ou catégorie','Quantité','Unité','Montant FCFA',"Coût d'achat FCFA",'Commission FCFA','Client','Détail'],...[...sh().ops].sort((a,b)=>a.t-b.t).map(o=>{const i=item(o.it);return[new Date(o.t).toLocaleDateString('fr-FR'),hm(o.t),N[o.k],i?i.n:o.cat||(o.net?o.net+(o.dir==='dep'?' dépôt':' retrait'):''),inp(o.q),i?.u,inp(o.tot??o.amt??(o.k==='buy'?o.q*o.cu:'')),o.k==='sale'||o.k==='broken'?inp(o.q*o.cost):'',inp(o.com),cli(o.cl)?.n,o.note]})].map(r=>r.map(q).join(';')).join('\r\n')}
 const now=()=>iso(Date.now());
 const A={
+ acces(){open_({s:'acces',code:''})},
+ copydev(){navigator.clipboard.writeText(AC.dev).then(()=>toast('Numéro copié.'),()=>toast('Écris le numéro à la main : '+AC.dev))},
+ async usecode(){const e=await useCode(F.code);if(e)return err(e);close();draw();toast('Code accepté. '+acces().t)},
  tab(v){tab=v;Q='';draw();scrollTo(0,0)},close,undo(){if(prev){S=JSON.parse(prev);prev=null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}$('toast').classList.remove('on');close();draw()}},
  set(v,b){const k=b.dataset.k;F[k]=v==='true'?true:v==='false'?false:v;const i=F.it&&item(F.it);if(k==='pk'){if(F.s==='sale')F.pu=inp(F.pk?i.pack.p:i.price);else F.cu=inp(i.cost*(F.pk?i.pack.q:1))}const y=$('sheet').scrollTop;sheet();$('sheet').scrollTop=y},
  step(v,b){const k=b.dataset.k;F[k]=inp(Math.max(0,num(F[k])+ +v));$('f_'+k).value=F[k];tot()},
@@ -222,12 +249,12 @@ const A={
  async backup(){if(await out('mon-comptoir-'+now()+'.json',JSON.stringify(S),'application/json')){S.bk=Date.now();save();if(F?.s==='settings')sheet()}},
  csv(){out('mon-comptoir-'+now()+'.csv',csv(),'text/csv')},restore(){$('file').click()}
 };
-document.addEventListener('click',e=>{if(e.target===$('veil'))return F&&['client','ops','hist','shops','settings'].includes(F.s)?close():0;const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v,b)});
+document.addEventListener('click',e=>{if(e.target===$('veil'))return F&&['client','ops','hist','shops','settings','acces'].includes(F.s)?close():0;const b=e.target.closest('[data-a]');if(b)PAY.has(b.dataset.a)&&!sh().demo&&!acces().ok?A.acces():A[b.dataset.a](b.dataset.v,b)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&F)close()});
 document.addEventListener('input',e=>{const k=e.target.dataset.f;if(k&&F){F[k]=e.target.value;tot()}if(e.target.id==='q'){Q=e.target.value;list()}});
 document.addEventListener('focusin',e=>{if(e.target.inputMode==='decimal')setTimeout(()=>e.target.select?.(),0)});
 document.addEventListener('change',e=>{const i=e.target.id;if(i==='pm'){P.m=e.target.value;draw()}if((i==='pa'||i==='pb')&&e.target.value){P[i[1]]=e.target.value;if(P.b<P.a)P[i==='pa'?'b':'a']=e.target.value;draw()}
- if(i==='file'){const f=e.target.files[0];e.target.value='';f?.text().then(x=>{const d=JSON.parse(x);if(d.v!==1||!Array.isArray(d.shops)||!d.shops.length||!d.shops.every(s=>s.name&&Array.isArray(s.items)&&Array.isArray(s.clients)&&Array.isArray(s.ops)))throw 0;act('Sauvegarde reprise',()=>{S=d;tab='vendre'})}).catch(()=>toast("Ce fichier n'est pas une sauvegarde Mon Comptoir."))}});
+ if(i==='file'){const f=e.target.files[0];e.target.value='';f?.text().then(x=>{const d=JSON.parse(x);if(d.v!==1||!Array.isArray(d.shops)||!d.shops.length||!d.shops.every(s=>s.name&&Array.isArray(s.items)&&Array.isArray(s.clients)&&Array.isArray(s.ops)))throw 0;act('Sauvegarde reprise',()=>{S=d;tab='vendre';if(!AC.first&&S.shops.some(s=>!s.demo)){AC.first=Date.now();saveAC()}})}).catch(()=>toast("Ce fichier n'est pas une sauvegarde Mon Comptoir."))}});
 let seen=day(Date.now());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!F&&seen!==day(Date.now())){seen=day(Date.now());draw()}});
 const start=d=>{if(d?.tab){tab=d.tab;P=d.P}draw();if(d?.F){try{open_(d.F)}catch(e){close()}}};
 window.claude?.hot?.snapshot?.(()=>({tab,P,F}));
