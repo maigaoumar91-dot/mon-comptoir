@@ -48,7 +48,8 @@ label{display:block;font-weight:600;margin:14px 0 6px}label small{font-weight:40
 <input type="file" id="file" accept=".json,application/json" hidden>
 <script>
 {
-const KEY='moncomptoir.v1',$=i=>document.getElementById(i),inClaude=()=>!!window.claude;
+// La version du patron (dossier patron/) est fabriquée à partir de ce fichier par faire-patron.sh
+const PATRON=document.documentElement.dataset.app==='patron',KEY=PATRON?'moncomptoir.patron.v1':'moncomptoir.v1',$=i=>document.getElementById(i),inClaude=()=>!!window.claude;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const num=s=>{const n=parseFloat(String(s??'').replace(/[\s\u202f\u00a0]/g,'').replace(',','.'));return isFinite(n)?n:0};
@@ -75,7 +76,11 @@ function demo(){
   return s}
 let S,bad=false;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){bad=true}
-if(!S||!S.shops?.length){const d=demo();S={v:1,cur:d.id,shops:[d],bk:0}}
+if(!S||!S.shops?.length){const d=demo();S={v:1,cur:d.id,shops:[d],bk:0};
+  if(PATRON){S.app='patron';S.cur='patron';S.patron={b:{}};try{const o=JSON.parse(localStorage.getItem('moncomptoir.v1'));if(o?.patron&&!o.patron.demo)S.patron=o.patron}catch(e){}}}
+// Dans l'application des gérants, l'espace patron ne reste visible que si de vrais rapports y étaient déjà
+const vieux=()=>!PATRON&&S.patron&&!S.patron.demo&&Object.keys(S.patron.b).length>0;
+if(!PATRON&&S.cur==='patron'&&!vieux())S.cur=S.shops[0].id;
 let tab=S.shops[0].type==='mm'?'vendre':'vendre',Q='',P={m:'jour',a:iso(Date.now()),b:iso(Date.now())},F=null,prev=null,tt;
 const sh=()=>S.shops.find(s=>s.id===S.cur)||S.shops[0],item=i=>sh().items.find(x=>x.id===i),cli=i=>sh().clients.find(x=>x.id===i);
 function toast(m,u){clearTimeout(tt);$('toast').querySelector('span').textContent=m;$('toast').querySelector('button').hidden=!u;$('toast').classList.add('on');tt=setTimeout(()=>$('toast').classList.remove('on'),u?6000:3500)}
@@ -127,7 +132,7 @@ function list(){const e=$('list');if(!e)return;const st=stocks(),l=find(live()).
   e.innerHTML=l.map(i=>{const q=st[i.id]||0,lo=isLow(i,st),rs=`${q<=0?'Fini':lo?'Presque fini':'Reste'} · ${fm(q)} ${esc(pl(i.u,q))}`;return tab==='vendre'?`<button class="tile" data-a="sale" data-v="${i.id}"><strong>${esc(i.n)}</strong><small class="${lo?'low':''}">${rs}</small><b>${F$(i.price)}</b><small>par ${esc(i.u)}</small></button>`
   :`<div class="card"><div class="line" style="border:0;padding-top:0"><span><strong>${esc(i.n)}</strong><small>Achat ${F$(i.cost)} · Vente ${F$(i.price)}</small></span><b class="${lo?'w':''}" style="text-align:right">${fm(q)}<small>${esc(pl(i.u,q))}</small></b></div><div class="row"><button class="btn" style="margin:0;padding:8px" data-a="buy" data-v="${i.id}">J'ai racheté</button><button class="btn s" style="margin:0;padding:8px" data-a="hist" data-v="${i.id}">Historique</button><button class="btn s" style="margin:0;padding:8px" data-a="item" data-v="${i.id}">Modifier</button></div></div>`}).join('')}
 const IP={pb:['Boutiques','M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6'],recv:['Recevoir','M12 4v11M7 10l5 5 5-5M4 20h16'],pv:['À vérifier','M12 4l9 16H3zM12 10v4M12 17v.5']};
-function drawP(){if(!VP[tab])tab='pb';if(P.m==='dates')P.m='jour';$('shop').innerHTML=`Espace patron ▾<small>${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small>`;
+function drawP(){if(!VP[tab])tab='pb';if(P.m==='dates')P.m='jour';$('shop').innerHTML=`${PATRON?'Mes boutiques':'Espace patron ▾'}<small>${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</small>`;
   const al=Object.values(Pt().b).some(b=>alertes(b).length);$('nav').innerHTML=Object.entries(IP).map(([k,[n,d]])=>`<button data-a="${k==='recv'?'recv':'ptab'}" data-v="${k}" class="${tab===k?'on':''}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${k==='pv'&&al?'<i></i>':''}</button>`).join('');
   $('main').innerHTML=(acces().left<=5?`<div class="demo"><span>${acces().t}</span><button data-a="acces">Entrer un code</button></div>`:'')+VP[tab]()}
 function draw(){if(isP())return drawP();const s=sh(),mm=s.type==='mm';if(!V[tab])tab='vendre';if(mm&&(tab==='stock'||tab==='credits'))tab='vendre';
@@ -143,12 +148,12 @@ let AC;try{AC=JSON.parse(localStorage.getItem(AK))}catch(e){}
 if(!AC?.dev){const L='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';AC={dev:[...crypto.getRandomValues(new Uint8Array(6))].map(x=>L[x%32]).join(''),first:0,seen:0,exp:'',iat:''}}
 const saveAC=()=>{try{localStorage.setItem(AK,JSON.stringify(AC))}catch(e){}};
 const ymd=x=>new Date(2000+ +x.slice(0,2),x.slice(2,4)-1,+x.slice(4,6)).getTime();
-if(!AC.first&&S.shops.some(s=>!s.demo))AC.first=Date.now();
+if(!AC.first&&(S.shops.some(s=>!s.demo)||S.patron&&!S.patron.demo&&Object.keys(S.patron.b).length))AC.first=Date.now();
 saveAC();
 function acces(){const n=Math.max(Date.now(),AC.seen||0);if(n-(AC.seen||0)>36e5){AC.seen=n;saveAC()}
   if(AC.exp==='999999')return{ok:true,left:1e9,t:'Accès sans limite de durée.'};
   const end=Math.max(AC.exp?addD(ymd(AC.exp),1):0,AC.first?addD(day(AC.first),TRIAL):Infinity),left=Math.ceil((end-n)/864e5);
-  if(end===Infinity)return{ok:true,left:1e9,t:`Essai gratuit : ${TRIAL} jours à partir de la création de ton commerce.`};
+  if(end===Infinity)return{ok:true,left:1e9,t:`Essai gratuit : ${TRIAL} jours à partir ${PATRON?'du premier rapport reçu':'de la création de ton commerce'}.`};
   const d=new Date(end-1).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
   return left>0?{ok:true,left,t:`${AC.exp?'Abonnement':'Essai gratuit'} jusqu'au ${d} inclus.`}:{ok:false,left:0,t:`${AC.exp?'Abonnement terminé':'Essai terminé'} depuis le ${d}.`}}
 async function useCode(x){const m=String(x).replace(/\s/g,'').toUpperCase().match(/MC-([A-Z0-9]{6})-(\d{6})-(\d{6})-([0-9A-F]{128})/);
@@ -235,7 +240,7 @@ const SH={
  ops:()=>{const ks=F.v==='exp'?['exp','home']:F.v==='sale'?['sale','broken']:['mm'],all=sorted(sh().ops.filter(o=>ks.includes(o.k))),l=all.slice(0,F.lim);return[{exp:'Mes dépenses',sale:'Mes ventes',mm:'Mes opérations'}[F.v],`<p class="mut">Touche une ligne pour la corriger ou la supprimer.</p><div class="card">${l.map(x=>opLine(x)).join('')||'Rien pour le moment.'}</div>${all.length>l.length?`<button class="btn s" data-a="more">Voir plus</button>`:''}`]},
  hist:()=>{const all=sorted(sh().ops.filter(o=>SG[o.k]&&(!F.it||o.it===F.it))),l=all.slice(0,F.lim);return[F.it?item(F.it).n:'Entrées et sorties',`<div class="card">${l.map(move).join('')||'Rien pour le moment.'}</div>${all.length>l.length?`<button class="btn s" data-a="more">Voir plus</button>`:''}`]},
  count:()=>{const st=stocks();return['Compter mon stock',`<p class="mut">Écris ce que tu as vraiment compté. Laisse vide ce que tu n'as pas compté.</p>${live().map(i=>`<label for="f_c${i.id}">${esc(i.n)} <small>l'appli dit ${fm(st[i.id]||0)} ${esc(pl(i.u,st[i.id]||0))}</small></label><input id="f_c${i.id}" data-f="c${i.id}" inputmode="decimal" value="${esc(F['c'+i.id])}">`).join('')}`+ok('Corriger mon stock')]},
- shops:()=>['Mes commerces',S.shops.map(s=>`<button class="btn ${s.id===S.cur?'':'s'}" data-a="goshop" data-v="${s.id}">${esc(s.name)}</button>`).join('')+`<button class="btn s" data-a="newshop">+ Nouveau commerce</button><button class="btn ${isP()?'':'s'}" data-a="gopatron">Espace patron<small style="display:block;font-weight:400;color:inherit">Suivre des boutiques tenues par d'autres</small></button>`],
+ shops:()=>['Mes commerces',S.shops.map(s=>`<button class="btn ${s.id===S.cur?'':'s'}" data-a="goshop" data-v="${s.id}">${esc(s.name)}</button>`).join('')+`<button class="btn s" data-a="newshop">+ Nouveau commerce</button>${vieux()?`<button class="btn ${isP()?'':'s'}" data-a="gopatron">Espace patron</button>`:''}`],
  shop:()=>[F.id?'Mon commerce':'Nouveau commerce',fld('n','Nom du commerce',{p:'Ex. : Pharmacie, Restaurant'})+`<label>Type</label>`+chips('type',Object.entries(TYPES))+(!F.id&&sh().demo?'<p class="mut">L\'exemple sera effacé.</p>':'')+ok()],
  settings:()=>['Réglages',`<button class="btn s" data-a="acces">Mon accès<small style="display:block;font-weight:400">${acces().t}</small></button>${isP()?'':'<button class="btn s" data-a="shop">Nom et type du commerce</button>'}<h2>Sauvegarde</h2><p class="mut">Tes chiffres restent dans ce téléphone seulement. Si tu le perds ou si tu effaces les données du navigateur, ils partent avec. Fais une sauvegarde chaque semaine.<br>Dernière sauvegarde : ${S.bk?dt(S.bk):'jamais'}.</p><button class="btn" data-a="backup">${inClaude()?'Copier ma sauvegarde':'Sauvegarder mes données'}</button><button class="btn s" data-a="restore">Reprendre une sauvegarde</button>${isP()?'':`<h2>Excel</h2><button class="btn s" data-a="csv">${inClaude()?'Copier les opérations pour Excel':'Exporter les opérations pour Excel'}</button>`}`]
 };
@@ -285,7 +290,7 @@ const A={
   if(navigator.share&&!inClaude()){try{await navigator.share({text:t});close();return toast('Rapport partagé.')}catch(e){if(e.name==='AbortError')return}}
   try{await navigator.clipboard.writeText(t);close();toast('Rapport copié. Colle-le dans WhatsApp.')}catch(e){err("La copie n'a pas marché.")}},
  gopatron(){if(!AC.first){AC.first=Date.now();saveAC()}S.cur='patron';Pt();tab='pb';P.m='jour';save();close();draw()},recv(){open_({s:'recv',txt:''})},
- gotrap(){const{out,bad}=lire(F.txt);if(!out.length)return err(bad?'Ce message est coupé ou abîmé. Demande au gérant de le renvoyer.':"Je ne trouve pas de rapport dans ce texte. Copie tout le message, jusqu'à la dernière ligne.");let q;act('',()=>{if(Pt().demo)S.patron={b:{}};q=recevoir(out)});toast(`${q.n} rapport${q.n>1?'s':''} ajouté${q.n>1?'s':''}${q.old?`, ${q.old} déjà reçu${q.old>1?'s':''}`:''}${bad?`, ${bad} illisible${bad>1?'s':''}`:''}.`,q.n>0)},
+ gotrap(){const{out,bad}=lire(F.txt);if(!out.length)return err(bad?'Ce message est coupé ou abîmé. Demande au gérant de le renvoyer.':"Je ne trouve pas de rapport dans ce texte. Copie tout le message, jusqu'à la dernière ligne.");let q;if(!AC.first){AC.first=Date.now();saveAC()}act('',()=>{if(Pt().demo)S.patron={b:{}};q=recevoir(out)});toast(`${q.n} rapport${q.n>1?'s':''} ajouté${q.n>1?'s':''}${q.old?`, ${q.old} déjà reçu${q.old>1?'s':''}`:''}${bad?`, ${bad} illisible${bad>1?'s':''}`:''}.`,q.n>0)},
  pdemo(){act('',()=>pdemo())},pclear(){act('Exemple effacé',()=>{S.patron={b:{}}})},pper(v){P.m=v;draw()},ptab(v){tab=v;draw();scrollTo(0,0)},
  pshop(v){open_({s:'pshop',i:v})},pday(v,b){open_({s:'pday',i:v,d:b.dataset.d})},
  rest(v){const b=Pt().b[F.i],n=+v;b.rest=b.rest.includes(n)?b.rest.filter(x=>x!==n):[...b.rest,n];save();draw();const y=$('sheet').scrollTop;sheet();$('sheet').scrollTop=y},
@@ -313,9 +318,9 @@ const A={
   else if(o.k==='pay'||o.k==='debt')open_({...b,s:'pay',k:o.k,cl:o.cl,amt:inp(o.amt)});
   else toast('Pour corriger cette ligne, utilise « Compter mon stock ».')},
  per(v){if(v==='sem'&&!['jour','mois'].includes(P.m))return;P.m=v;draw()},
- shops(){open_({s:'shops'})},goshop(v){S.cur=v;tab='vendre';Q='';P.m='jour';save();close();draw()},newshop(){open_({s:'shop',type:'boutique'})},shop(){const s=sh();open_({s:'shop',id:s.id,n:s.name,type:s.type})},
+ shops(){if(!PATRON)open_({s:'shops'})},goshop(v){S.cur=v;tab='vendre';Q='';P.m='jour';save();close();draw()},newshop(){open_({s:'shop',type:'boutique'})},shop(){const s=sh();open_({s:'shop',id:s.id,n:s.name,type:s.type})},
  settings(){open_({s:'settings'})},
- async backup(){if(await out('mon-comptoir-'+now()+'.json',JSON.stringify(S),'application/json')){S.bk=Date.now();save();if(F?.s==='settings')sheet()}},
+ async backup(){if(await out((PATRON?'mon-comptoir-patron-':'mon-comptoir-')+now()+'.json',JSON.stringify(S),'application/json')){S.bk=Date.now();save();if(F?.s==='settings')sheet()}},
  csv(){out('mon-comptoir-'+now()+'.csv',csv(),'text/csv')},restore(){$('file').click()}
 };
 document.addEventListener('click',e=>{if(e.target===$('veil'))return F&&['client','ops','hist','shops','settings','acces','pshop','pday'].includes(F.s)?close():0;const b=e.target.closest('[data-a]');if(b)PAY.has(b.dataset.a)&&(isP()||!sh().demo)&&!acces().ok?A.acces():A[b.dataset.a](b.dataset.v,b)});
@@ -323,12 +328,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&F)close()});
 document.addEventListener('input',e=>{const k=e.target.dataset.f;if(k&&F){if(F.s==='rap'&&k==='d'){if(e.target.value){F=rapF(e.target.value);sheet()}return}F[k]=e.target.value;tot()}if(e.target.id==='q'){Q=e.target.value;list()}});
 document.addEventListener('focusin',e=>{if(e.target.inputMode==='decimal')setTimeout(()=>e.target.select?.(),0)});
 document.addEventListener('change',e=>{const i=e.target.id;if(i==='pm'){P.m=e.target.value;draw()}if((i==='pa'||i==='pb')&&e.target.value){P[i[1]]=e.target.value;if(P.b<P.a)P[i==='pa'?'b':'a']=e.target.value;draw()}
- if(i==='file'){const f=e.target.files[0];e.target.value='';f?.text().then(x=>{const d=JSON.parse(x);if(d.v!==1||!Array.isArray(d.shops)||!d.shops.length||!d.shops.every(s=>s.name&&Array.isArray(s.items)&&Array.isArray(s.clients)&&Array.isArray(s.ops)))throw 0;act('Sauvegarde reprise',()=>{S=d;tab='vendre';if(!isP())note('Sauvegarde reprise','Les chiffres ont été remplacés par ceux d\'une sauvegarde');if(!AC.first&&S.shops.some(s=>!s.demo)){AC.first=Date.now();saveAC()}})}).catch(()=>toast("Ce fichier n'est pas une sauvegarde Mon Comptoir."))}});
+ if(i==='file'){const f=e.target.files[0];e.target.value='';f?.text().then(x=>{const d=JSON.parse(x);if(d.v!==1||!Array.isArray(d.shops)||!d.shops.length||!d.shops.every(s=>s.name&&Array.isArray(s.items)&&Array.isArray(s.clients)&&Array.isArray(s.ops)))throw 0;if(PATRON?!d.patron?.b:d.app==='patron')return toast(PATRON?'Cette sauvegarde vient d\'une boutique. Ici, il faut une sauvegarde du patron.':'Cette sauvegarde vient de l\'application du patron.');if(PATRON){d.app=d.cur='patron'}act('Sauvegarde reprise',()=>{S=d;tab='vendre';if(!isP())note('Sauvegarde reprise','Les chiffres ont été remplacés par ceux d\'une sauvegarde');if(!AC.first&&S.shops.some(s=>!s.demo)){AC.first=Date.now();saveAC()}})}).catch(()=>toast("Ce fichier n'est pas une sauvegarde Mon Comptoir."))}});
 let seen=day(Date.now());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!F&&seen!==day(Date.now())){seen=day(Date.now());draw()}});
 const start=d=>{if(d?.tab){tab=d.tab;P=d.P}draw();if(d?.F){try{open_(d.F)}catch(e){close()}}};
 window.claude?.hot?.snapshot?.(()=>({tab,P,F}));
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start();
 if(bad)toast('Les données enregistrées sont illisibles. Reprends ta dernière sauvegarde dans Réglages.');
-if('serviceWorker'in navigator&&!inClaude()&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker?.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&!inClaude()&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker?.register(PATRON?'../sw.js':'sw.js').catch(()=>{});
 }
 </script></body></html>
